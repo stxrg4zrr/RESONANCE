@@ -1,11 +1,23 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o "$(ls Resonance *.zip | sort -V | tail -1)"
+      - name: Unpack resonance-repo.zip (first run only)
+        run: |
+          if [ -f resonance-repo.zip ]; then
+            unzip -o -q resonance-repo.zip
+            rm resonance-repo.zip
+            git config user.name "github-actions"
+            git config user.email "actions@github.com"
+            git add -A
+            git commit -m "Add Resonance 6 files"
+            git push
+          fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -15,6 +27,10 @@ jobs:
           channel: stable
       - run: bash setup.sh
         working-directory: mixtape_deck
+        env:
+          # Live Alert capsule experiment. Empty = normal build (com.mixtape.mixtape_deck).
+          # To try it, change to: 'com.spotify.music'  (uninstall real Spotify first, if you have it)
+          LIVE_ALERT_ID: ""
       - name: Build APK (retries if Maven is rate-limiting)
         working-directory: mixtape_deck
         run: |
@@ -26,5 +42,14 @@ jobs:
           exit 1
       - uses: actions/upload-artifact@v4
         with:
-          name: mixtape-apk
+          name: RESONANCE-apk
           path: mixtape_deck/build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish release (APK download)
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: resonance-6
+          name: Resonance 6
+          body: "Resonance 6, the final version. Download app-release.apk below, open it on your phone and allow installs from this source."
+          make_latest: true
+          files: mixtape_deck/build/app/outputs/flutter-apk/app-release.apk
