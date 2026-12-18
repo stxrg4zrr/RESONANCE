@@ -1,1 +1,0 @@
-# Live Alerts experiment: keep this file EMPTY for the normal app. See BUILD.md.
