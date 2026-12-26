@@ -187,7 +187,7 @@ jobs:
         run: |
           if [ -f RESONANCE.zip ]; then
             rm -rf mixtape_deck
-            unzip -oq RESONANCE.zip -x '.github/*'
+            7z x -y RESONANCE.zip mixtape_deck > /dev/null
           fi
           test -f mixtape_deck/setup_windows.sh
       - uses: subosito/flutter-action@v2
