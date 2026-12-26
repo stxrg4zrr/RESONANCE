@@ -1,0 +1,79 @@
+name: mixtape_deck
+description: RESONANCE - offline-first mixtape player.
+publish_to: 'none'
+# App version is fixed at 1.0.0 - do not change it (setup.sh enforces it).
+version: 1.0.0+20
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  provider: ^6.1.2
+  hive: ^2.2.3
+  hive_flutter: ^1.1.0
+  file_picker: ^8.1.2
+  archive: ^3.6.1
+  path_provider: ^2.1.4
+  path: ^1.9.0
+  audio_metadata_reader: ^1.4.2
+  image_picker: ^1.1.2
+  video_player: ^2.9.2
+  permission_handler: ^11.3.1
+  wakelock_plus: ^1.2.8
+  webview_flutter: ^4.10.0
+  image: ^4.2.0
+  # Player for iPhone and Windows (Android uses native/).
+  just_audio: ^0.9.40
+  just_audio_windows: ^0.2.2
+  audio_session: ^0.1.21
+  video_player_win: ^3.2.2 # Windows side of video_player
+  audio_service: ^0.18.15
+  audio_service_win: ^0.0.3 # Windows side of audio_service
+
+dev_dependencies:
+  flutter_launcher_icons: ^0.13.1
+  flutter_native_splash: ^2.4.1
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/vinyls/
+    - assets/needle/
+    - assets/default_cover.jpg
+    - assets/vhs_tape.png
+    - assets/playlist_default.jpg
+    - assets/favorites_cover.jpg
+    - assets/moon_tribal.png
+  fonts:
+    # Record sleeve spines.
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/Inter.ttf
+    # Same Poppins font, every weight steps up one: light text -> regular,
+    # normal text -> medium, medium text -> bold.
+    - family: Poppins
+      fonts:
+        - asset: assets/fonts/Poppins-Regular.ttf
+          weight: 300
+        - asset: assets/fonts/Poppins-Medium.ttf
+        - asset: assets/fonts/Poppins-Bold.ttf
+          weight: 500
+        - asset: assets/fonts/Poppins-Bold.ttf
+          weight: 700
+
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icon.png
+  adaptive_icon_background: "assets/icon_bg.png"
+  adaptive_icon_foreground: assets/icon_fg.png
+
+flutter_native_splash:
+  color: "#0D0D0D"
+  image: assets/splash_simple.png
+  android_12:
+    color: "#0D0D0D"
+    image: assets/splash_icon.png
+    icon_background_color: "#0D0D0D"
