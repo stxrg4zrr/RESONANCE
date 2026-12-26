@@ -22,6 +22,10 @@ set_key UIFileSharingEnabled bool true
 set_key LSSupportsOpeningDocumentsInPlace bool true
 sed -i '' 's/^  ios: false/  ios: true\
   remove_alpha_ios: true/' pubspec.yaml
+# This build has no android folder.
+sed -i '' 's/^  android: true/  android: false/' pubspec.yaml
+sed -i '' 's/^flutter_native_splash:/flutter_native_splash:\
+  android: false/' pubspec.yaml
 flutter pub get
 dart run flutter_launcher_icons
 dart run flutter_native_splash:create
