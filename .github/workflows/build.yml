@@ -1,0 +1,278 @@
+name: Build apps
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  # Unpacks the newest zip into the repo, commits the files and removes the zips.
+  unpack:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip into the repo and commit
+        run: |
+          zip=$(ls RESONANCE.zip 2>/dev/null | sort -V | tail -n 1)
+          [ -n "$zip" ] || exit 0
+          # Check the zip is good before deleting anything.
+          unzip -tq "$zip"
+          unzip -l "$zip" mixtape_deck/setup.sh > /dev/null
+          # Delete every old file except the new zip and the workflows.
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github ! -name "$zip" -exec rm -rf {} +
+          find .github -mindepth 1 -maxdepth 1 ! -name workflows -exec rm -rf {} +
+          # GitHub does not let a workflow change workflow files.
+          unzip -oq "$zip" -x '.github/workflows/*'
+          rm RESONANCE.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Unpack $zip"
+          git push
+
+  # Public release: always the normal app id, published as the latest release.
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Unpack the RESONANCE.zip if the project was uploaded zipped.
+      - name: Unzip the project
+        run: |
+          zip=$(ls RESONANCE.zip 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$zip" ]; then
+            rm -rf mixtape_deck
+            unzip -oq "$zip" -x '.github/*'
+          fi
+          test -f mixtape_deck/setup.sh || { echo "mixtape_deck not found"; exit 1; }
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      # Never publish with a Live Alert package id.
+      - run: ': > live_alert_id.txt && bash setup.sh'
+        working-directory: mixtape_deck
+      - name: Build APK (retries if Maven is rate-limiting)
+        working-directory: mixtape_deck
+        run: |
+          for i in 1 2 3 4; do
+            flutter build apk --release --build-name=1.0.0 && exit 0
+            echo "Build failed (attempt $i), waiting before retry..."
+            sleep $((i * 30))
+          done
+          exit 1
+      - run: cp mixtape_deck/build/app/outputs/flutter-apk/app-release.apk RESONANCE.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESONANCE-apk
+          path: RESONANCE.apk
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Resonance 1.0.0
+          draft: false
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: RESONANCE.apk
+
+  # Personal Live Alerts build (ColorOS capsule). Uses the id in
+  # live_alert_id.txt and is never attached to the public release.
+  livealert:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Unpack the RESONANCE.zip if the project was uploaded zipped.
+      - name: Unzip the project
+        run: |
+          zip=$(ls RESONANCE.zip 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$zip" ]; then
+            rm -rf mixtape_deck
+            unzip -oq "$zip" -x '.github/*'
+          fi
+          test -f mixtape_deck/setup.sh || { echo "mixtape_deck not found"; exit 1; }
+      - id: id
+        run: |
+          if grep -v '^#' mixtape_deck/live_alert_id.txt | grep -q '[^[:space:]]'; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.id.outputs.set == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - if: steps.id.outputs.set == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - if: steps.id.outputs.set == 'true'
+        run: bash setup.sh
+        working-directory: mixtape_deck
+      - name: Build APK (retries if Maven is rate-limiting)
+        if: steps.id.outputs.set == 'true'
+        working-directory: mixtape_deck
+        run: |
+          for i in 1 2 3 4; do
+            flutter build apk --release --build-name=1.0.0 && exit 0
+            echo "Build failed (attempt $i), waiting before retry..."
+            sleep $((i * 30))
+          done
+          exit 1
+      - if: steps.id.outputs.set == 'true'
+        run: cp mixtape_deck/build/app/outputs/flutter-apk/app-release.apk RESONANCE.apk
+      - if: steps.id.outputs.set == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: livealert
+          path: RESONANCE.apk
+      # Draft release: only people with write access to the repo can see it.
+      - name: Save the island APK to a private draft release
+        if: steps.id.outputs.set == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          tag_name: livealert
+          name: Live Alert build (personal, keep as draft)
+          files: RESONANCE.apk
+
+  # iPhone build, added to the same public release as the APK.
+  ios:
+    if: github.ref == 'refs/heads/main'
+    needs: release
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip the project
+        run: |
+          if [ -f RESONANCE.zip ]; then
+            rm -rf mixtape_deck
+            unzip -oq RESONANCE.zip -x '.github/*'
+          fi
+          test -f mixtape_deck/setup_ios.sh
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: bash setup_ios.sh
+        working-directory: mixtape_deck
+      - run: flutter build ios --release --no-codesign --build-name=1.0.0
+        working-directory: mixtape_deck
+      - name: Package the IPA
+        run: |
+          mkdir Payload
+          cp -R mixtape_deck/build/ios/iphoneos/Runner.app Payload/
+          zip -qry RESONANCE.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESONANCE-ipa
+          path: RESONANCE.ipa
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          fail_on_unmatched_files: true
+          files: RESONANCE.ipa
+
+  # Windows PC build (.exe installer), added to the same public release.
+  windows:
+    if: github.ref == 'refs/heads/main'
+    needs: release
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip the project
+        run: |
+          if [ -f RESONANCE.zip ]; then
+            rm -rf mixtape_deck
+            unzip -oq RESONANCE.zip -x '.github/*'
+          fi
+          test -f mixtape_deck/setup_windows.sh
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: bash setup_windows.sh
+        working-directory: mixtape_deck
+      - run: flutter build windows --release --build-name=1.0.0
+        working-directory: mixtape_deck
+      # A clean PC may not have these, and then the app will not open.
+      - name: Add the Visual C++ runtime
+        run: |
+          for f in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do
+            cp "/c/Windows/System32/$f" mixtape_deck/build/windows/x64/runner/Release/
+          done
+      - name: Make a sample tape
+        run: |
+          python - <<'PY'
+          import wave, math, struct, io, zipfile
+          with zipfile.ZipFile('demo.zip', 'w') as z:
+              for n, hz in enumerate((440, 550), 1):
+                  b = io.BytesIO()
+                  with wave.open(b, 'wb') as w:
+                      w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+                      w.writeframes(b''.join(struct.pack('<h', int(3000 * math.sin(6.283 * hz * i / 22050))) for i in range(22050 * 30)))
+                  z.writestr('Demo Tape/0%d Tone %d.wav' % (n, n), b.getvalue())
+          PY
+      - name: Self-test (import, open a tape, play) with screenshots
+        shell: powershell
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch {}
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $img = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($img).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $img.Save("$PWD\$name.png")
+          }
+          $env:RESONANCE_DEMO = "$PWD\demo.zip"
+          $env:RESONANCE_RESULT = "$PWD\selftest.txt"
+          $app = Start-Process mixtape_deck\build\windows\x64\runner\Release\mixtape_deck.exe -PassThru
+          Start-Sleep -Seconds 12
+          Shot "1-tapes"
+          Start-Sleep -Seconds 28
+          Shot "2-tape-open"
+          if ($app.HasExited) { throw "The app closed by itself" }
+          Stop-Process -Id $app.Id
+          Get-Content selftest.txt
+          if (-not (Select-String -Path selftest.txt -Pattern "import ok=1" -Quiet)) { throw "Import failed" }
+          if (-not (Select-String -Path selftest.txt -Pattern "^opened" -Quiet)) { throw "Could not open the tape" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-test-results
+          path: |
+            1-tapes.png
+            2-tape-open.png
+            selftest.txt
+      - name: Make the installer
+        shell: pwsh
+        run: |
+          choco install innosetup --version=6.3.3 -y --no-progress --allow-downgrade
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" mixtape_deck\installer.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RESONANCE-windows
+          path: RESONANCE-Setup.exe
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          append_body: true
+          body: |
+            ## Windows keyboard shortcuts
+            (Also in Settings > Keyboard shortcuts)
+
+            | Key | Action |
+            |---|---|
+            | Space | Play / pause |
+            | Left / Right | Back / forward 5 seconds |
+            | Ctrl + Left / Right | Previous / next song |
+            | Ctrl + Up / Down | Volume |
+            | Ctrl + F | Search |
+            | Ctrl + O | Import tapes |
+            | M | Mute |
+            | Esc / mouse Back | Go back |
+            | Right-click | More options |
+          fail_on_unmatched_files: true
+          files: RESONANCE-Setup.exe
