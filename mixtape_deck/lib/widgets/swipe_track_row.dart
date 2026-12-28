@@ -343,15 +343,17 @@ class SelectCircle extends StatelessWidget {
   }
 }
 
-/// Bottom bar of selection mode: "Delete" and "Add to".
+/// Bottom bar of selection mode: "Delete", "Add to" and "Export".
 class SelectionBar extends StatelessWidget {
   const SelectionBar({
     super.key,
     required this.onAddTo,
+    required this.onExport,
     this.onDelete,
   });
 
   final VoidCallback onAddTo;
+  final VoidCallback onExport;
 
   /// null = no delete button (automatic playlists).
   final VoidCallback? onDelete;
@@ -368,18 +370,24 @@ class SelectionBar extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: Colors.white12),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 24),
-              const SizedBox(width: 8),
-              Text(label,
-                  style: TextStyle(
-                      fontFamily: kPoppins,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: color)),
-            ],
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          alignment: Alignment.center,
+          // shrinks instead of overflowing on narrow phones / large text
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: color, size: 24),
+                const SizedBox(width: 8),
+                Text(label,
+                    style: TextStyle(
+                        fontFamily: kPoppins,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: color)),
+              ],
+            ),
           ),
         ),
       ),
@@ -408,6 +416,8 @@ class SelectionBar extends StatelessWidget {
                 const SizedBox(width: 8),
               ],
               _btn(Icons.playlist_add_rounded, 'Add to', Colors.white, onAddTo),
+              const SizedBox(width: 8),
+              _btn(Icons.folder_zip_outlined, 'Export', Colors.white, onExport),
             ],
           ),
         ),

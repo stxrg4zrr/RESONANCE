@@ -5,6 +5,7 @@ import '../art_color.dart';
 import '../library_store.dart';
 import '../models.dart';
 import '../player_controller.dart';
+import '../song_export.dart';
 import '../theme.dart';
 import '../widgets/no_press_tint.dart';
 import '../widgets/cover_image.dart';
@@ -131,6 +132,11 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       album.pinned ? Icons.push_pin : Icons.push_pin_outlined,
                       color: kOrange),
                   onPressed: () => store.togglePin(album),
+                ),
+                IconButton(
+                  tooltip: 'Export songs',
+                  icon: Icon(Icons.folder_zip_outlined, color: kOrange),
+                  onPressed: () => exportSongs(context, refs, flat: true),
                 ),
               ],
             ),
