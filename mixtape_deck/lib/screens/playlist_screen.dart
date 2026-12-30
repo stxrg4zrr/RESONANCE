@@ -6,7 +6,6 @@ import '../library_store.dart';
 import '../models.dart';
 import '../player_controller.dart';
 import '../playlist_files.dart';
-import '../song_export.dart';
 import '../theme.dart';
 import '../widgets/no_press_tint.dart';
 import '../widgets/add_tracks_sheet.dart';
@@ -79,12 +78,6 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     if (ids.isEmpty) return;
     await showAddToPlaylist(context, ids);
     if (mounted) _exitSel();
-  }
-
-  Future<void> _exportSelected(List<TrackRef> tracks) async {
-    final chosen = [for (final r in tracks) if (_sel.contains(r.track.id)) r];
-    final saved = await exportSongs(context, chosen);
-    if (saved && mounted) _exitSel();
   }
 
   // Reads the length of every track once so the "M min" total is right.
@@ -302,7 +295,14 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       deck: _selMode
           ? SelectionBar(
               onAddTo: () => _addSelectedTo(tracks),
-              onExport: () => _exportSelected(tracks),
+              onExport: () {
+                final chosen = [
+                  for (final r in tracks) if (_sel.contains(r.track.id)) r
+                ];
+                _exitSel();
+                exportSongs(context, chosen, playlist.name,
+                    art: playlist.coverPath);
+              },
               onDelete: playlist.isMostPlayed ? null : () => _deleteSelected(tracks),
             )
           : BottomDeck(onDots: _dotsMenu, showProgress: true),
@@ -368,7 +368,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                               ),
                             ),
                           )
-                        else if (!playlist.isMostPlayed)
+                        else if (!playlist.isMostPlayed && !playlist.isFavorites)
                           TextButton(
                             onPressed: () => showAddTracksSheet(context, playlist),
                             child: const Text(
@@ -426,7 +426,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                                 ? 'Top 100'
                                                 : playlist.isFavorites
                                                     ? 'curated by you'
-                                                    : 'created by you',
+                                                    : 'by Me',
                                             style: const TextStyle(
                                               fontFamily: kPoppins,
                                               fontSize: 16,

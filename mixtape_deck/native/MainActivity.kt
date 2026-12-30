@@ -7,23 +7,16 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
-import android.provider.DocumentsContract
 import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 class MainActivity : FlutterActivity() {
     private var bridge: PlayerBridge? = null
-
-    // "Save as" for a big file (song export): waiting for the chosen place.
-    private var saveResult: MethodChannel.Result? = null
-    private var savePath: String? = null
-    private val saveRequest = 4711
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -46,64 +39,9 @@ class MainActivity : FlutterActivity() {
                     "requestBatteryExemption" -> {
                         result.success(requestBatteryExemption())
                     }
-                    "saveFile" -> saveFile(
-                        call.argument<String>("path")!!,
-                        call.argument<String>("name")!!,
-                        result
-                    )
                     else -> result.notImplemented()
                 }
             }
-    }
-
-    private fun saveFile(path: String, name: String, result: MethodChannel.Result) {
-        if (saveResult != null) {
-            result.error("busy", "Already saving a file", null)
-            return
-        }
-        saveResult = result
-        savePath = path
-        try {
-            startActivityForResult(
-                Intent(Intent.ACTION_CREATE_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("application/zip")
-                    .putExtra(Intent.EXTRA_TITLE, name),
-                saveRequest
-            )
-        } catch (e: Throwable) {
-            saveResult = null
-            result.error("save", e.message, null)
-        }
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != saveRequest) {
-            super.onActivityResult(requestCode, resultCode, data)
-            return
-        }
-        val result = saveResult ?: return
-        val path = savePath
-        saveResult = null
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null || path == null) {
-            result.success(false)
-            return
-        }
-        Thread {
-            try {
-                contentResolver.openOutputStream(uri)!!.use { out ->
-                    File(path).inputStream().use { it.copyTo(out) }
-                }
-                runOnUiThread { result.success(true) }
-            } catch (e: Throwable) {
-                try {
-                    DocumentsContract.deleteDocument(contentResolver, uri)
-                } catch (_: Throwable) {
-                }
-                runOnUiThread { result.error("save", e.message, null) }
-            }
-        }.start()
     }
 
     override fun onResume() {

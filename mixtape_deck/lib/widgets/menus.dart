@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../library_store.dart';
 import '../models.dart';
+import '../playlist_files.dart';
 import '../player_controller.dart';
 import '../screens/edit_album_screen.dart';
 import '../screens/video_screen.dart';
@@ -70,6 +71,11 @@ Future<void> showAlbumMenu(BuildContext context, Album album,
               Navigator.pop(sheet);
               Navigator.of(context).push(MaterialPageRoute<void>(
                   builder: (_) => EditAlbumScreen(album: album)));
+            }),
+            _tile(Icons.folder_zip_outlined, 'Export tape', () {
+              Navigator.pop(sheet);
+              exportSongs(context, refs, '${album.title} - ${album.artist}',
+                  coverPath: album.coverPath);
             }),
             _tile(Icons.delete_outline, 'Delete tape', () async {
               Navigator.pop(sheet);

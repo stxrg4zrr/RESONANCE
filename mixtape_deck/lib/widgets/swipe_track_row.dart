@@ -366,28 +366,30 @@ class SelectionBar extends StatelessWidget {
         child: Container(
           height: 60,
           decoration: BoxDecoration(
-            color: const Color(0xF2000000),
+            color: kBlack, // hides the list behind the tinted grey
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: Colors.white12),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          alignment: Alignment.center,
-          // shrinks instead of overflowing on narrow phones / large text
+          child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xD9262626), // same grey as the bottom deck
+            borderRadius: BorderRadius.circular(20),
+          ),
           child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, color: color, size: 24),
-                const SizedBox(width: 8),
-                Text(label,
-                    style: TextStyle(
-                        fontFamily: kPoppins,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: color)),
-              ],
-            ),
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: 24),
+              const SizedBox(width: 8),
+              Text(label,
+                  style: TextStyle(
+                      fontFamily: kPoppins,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: color)),
+            ],
+          ),
+          ),
           ),
         ),
       ),

@@ -3,17 +3,20 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 
 import 'library_store.dart';
 import 'm3u.dart';
 import 'models.dart';
 import 'theme.dart';
+import 'widgets/export_overlay.dart';
 import 'widgets/playlist_cover.dart';
 
 String _safeName(String s) {
@@ -26,7 +29,7 @@ Future<void> _save(ScaffoldMessengerState messenger, String fileName,
     List<int> bytes, String done) async {
   try {
     final saved = await FilePicker.platform.saveFile(
-      dialogTitle: 'Save playlist',
+      dialogTitle: 'Save',
       fileName: fileName,
       type: FileType.any,
       bytes: Uint8List.fromList(bytes),
@@ -306,5 +309,70 @@ Future<void> importPlaylists(BuildContext context) async {
         if (path.contains('/cache/')) await File(path).delete();
       } catch (_) {}
     }
+  }
+}
+
+/// Zips the audio files in the background and reports progress (0..1).
+Future<List<int>> _zipFiles(List<(String, String)> files, SendPort port) =>
+    Isolate.run(() {
+      final archive = Archive();
+      for (var i = 0; i < files.length; i++) {
+        final (name, path) = files[i];
+        final bytes = File(path).readAsBytesSync();
+        // Music is already compressed, so just store it.
+        archive.addFile(ArchiveFile(name, bytes.length, bytes)..compress = false);
+        port.send(0.8 * (i + 1) / files.length);
+      }
+      return ZipEncoder().encode(archive)!;
+    });
+
+/// Saves songs as "[zipName].zip". [coverPath] is added to the zip (whole
+/// tapes); [art] is only what the animation shows.
+Future<void> exportSongs(BuildContext context, List<TrackRef> refs,
+    String zipName, {String? coverPath, String? art}) async {
+  if (refs.isEmpty) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final files = <(String, String)>[];
+  for (var i = 0; i < refs.length; i++) {
+    final t = refs[i].track;
+    final number = '${i + 1}'.padLeft(2, '0');
+    files.add(('$number - ${_safeName(t.title)}${p.extension(t.path)}', t.path));
+  }
+  if (coverPath != null && File(coverPath).existsSync()) {
+    files.add(('cover${p.extension(coverPath)}', coverPath));
+  }
+
+  final progress = ValueNotifier<double>(0);
+  final port = ReceivePort();
+  port.listen((v) => progress.value = v as double);
+  final route = PageRouteBuilder<void>(
+    opaque: false,
+    pageBuilder: (_, __, ___) => ExportOverlay(
+      progress: progress,
+      name: zipName,
+      cover: coverPath ?? art ?? refs.first.album.coverPath,
+      songCovers: [for (final r in refs.take(8)) r.album.coverPath],
+      count: refs.length,
+    ),
+    transitionsBuilder: (_, a, __, child) =>
+        FadeTransition(opacity: a, child: child),
+  );
+  navigator.push(route);
+  try {
+    // Both must finish: a small export still gets the whole animation.
+    final results = await Future.wait<Object?>([
+      _zipFiles(files, port.sendPort),
+      Future<void>.delayed(kSwallowTime),
+    ]);
+    progress.value = 1;
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    await _save(messenger, '${_safeName(zipName)}.zip',
+        results.first as List<int>, 'Exported');
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Could not export: $e')));
+  } finally {
+    port.close();
+    navigator.removeRoute(route);
   }
 }
