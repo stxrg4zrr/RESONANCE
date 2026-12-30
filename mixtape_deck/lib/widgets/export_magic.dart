@@ -1,4 +1,4 @@
-/// Export "stardust": the artwork burns away into grains of its own colours,
+/// Export "silk": the artwork unravels into ribbons of its own colours,
 /// song names dive in as ribbons of light, the galaxy implodes, bursts into the
 /// progress ring and finally writes the tick.
 library;
@@ -15,7 +15,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 import '../theme.dart';
 
 const double _intro = 4.3, _ringR = 78;
-const int _g = 48, _n = _g * _g;
+const int _strands = 18;
 const double _gap = 18 * math.pi / 180;
 const double _a0 = -math.pi / 2 + _gap, _full = 2 * math.pi - 2 * _gap;
 
@@ -113,7 +113,7 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
       if (!mounted) return img.dispose();
       _s.image?.dispose();
       _s.image = img;
-      _s.pixels = bytes;
+      if (bytes != null) _s.palette = _paletteOf(bytes);
     }, onError: (_, __) {});
     _stream = ResizeImage(widget.cover, width: 600)
         .resolve(ImageConfiguration.empty)
@@ -155,7 +155,6 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
     _ticker.dispose();
     _stream.removeListener(_listener);
     _s.image?.dispose();
-    _s.sprite.dispose();
     for (final p in _s.titles) {
       p.dispose();
     }
@@ -222,24 +221,23 @@ class _StageState extends State<_Stage> with SingleTickerProviderStateMixin {
   }
 }
 
-/// One soft point of light, stamped thousands of times.
-ui.Image _makeSprite() {
-  final rec = ui.PictureRecorder();
-  const c = Offset(16, 16);
-  Canvas(rec).drawCircle(
-      c,
-      16,
-      Paint()
-        ..shader = ui.Gradient.radial(c, 16, const [
-          Color(0xFFFFFFFF),
-          Color(0xCCFFFFFF),
-          Color(0x00FFFFFF)
-        ], const [
-          0,
-          0.3,
-          1
-        ]));
-  return rec.endRecording().toImageSync(32, 32);
+/// The most vivid, clearly different colours of the artwork.
+List<Color> _paletteOf(ByteData px) {
+  final found = <HSVColor>[];
+  final step = math.max(1, px.lengthInBytes ~/ 4 ~/ 600);
+  for (var i = 0; i < px.lengthInBytes ~/ 4; i += step) {
+    final c = HSVColor.fromColor(Color.fromARGB(255, px.getUint8(i * 4),
+        px.getUint8(i * 4 + 1), px.getUint8(i * 4 + 2)));
+    if (c.saturation > 0.3 && c.value > 0.3) found.add(c);
+  }
+  found.sort((a, b) =>
+      (b.saturation * b.value).compareTo(a.saturation * a.value));
+  final out = <HSVColor>[];
+  for (final c in found) {
+    if (out.every((o) => (o.hue - c.hue).abs() > 28)) out.add(c);
+    if (out.length == 4) break;
+  }
+  return [for (final c in out) c.withValue(1).toColor()];
 }
 
 class _Scene {
@@ -249,8 +247,7 @@ class _Scene {
   Rect? from;
   Color accent = Colors.blue;
   ui.Image? image;
-  ByteData? pixels;
-  final sprite = _makeSprite();
+  List<Color> palette = const [];
   final titles = <TextPainter>[];
 }
 
@@ -281,7 +278,7 @@ class _Painter extends CustomPainter {
           ]));
     _cover(canvas, t);
     _songs(canvas, t);
-    _grains(canvas, t);
+    _silk(canvas, t);
     _flash(canvas, size, t);
     if (t > _intro - 0.3 && s.finished < 0) _percent(canvas, t);
   }
@@ -384,104 +381,154 @@ class _Painter extends CustomPainter {
     }
   }
 
-  /// Artwork grains: galaxy, implosion, burst, progress ring, tick.
-  void _grains(Canvas canvas, double t) {
-    if (t < 0.9) return;
-    final xf = Float32List(_n * 4), src = Float32List(_n * 4);
-    final col = Int32List(_n);
-    final px = s.pixels, img = s.image, c = s.center, home = s.home;
-    final accent = s.accent;
-    final ar = accent.r * 255, ag = accent.g * 255, ab = accent.b * 255;
-    final crush = Curves.easeInCubic.transform(_span(t, 2.75, 3.5));
-    for (var i = 0; i < _n; i++) {
-      final gx = i % _g, gy = i ~/ _g;
-      final h1 = _hash(i, 0.6180339), h2 = _hash(i, 0.7548776);
-      final h3 = _hash(i, 0.5698402);
-      final leave = 0.9 + 1.4 * gy / _g + h3 * 0.08;
-      if (t < leave) continue;
-
-      var red = ar, green = ag, blue = ab;
-      if (px != null && img != null) {
-        final d = math.min(img.width, img.height);
-        final x = (img.width - d) ~/ 2 + (gx + 0.5) * d ~/ _g;
-        final y = (img.height - d) ~/ 2 + (gy + 0.5) * d ~/ _g;
-        final o = (y * img.width + x) * 4;
-        red = px.getUint8(o).toDouble();
-        green = px.getUint8(o + 1).toDouble();
-        blue = px.getUint8(o + 2).toDouble();
-        // dark pixels would vanish on black: tint them with the accent
-        final dim = 1 - _span(math.max(red, math.max(green, blue)), 40, 150);
-        red += (ar - red) * dim;
-        green += (ag - green) * dim;
-        blue += (ab - blue) * dim;
+  /// A smooth ribbon of light: soft transparent edges, bright middle.
+  void _ribbon(Canvas canvas, List<Offset> pts, Color color, double alpha,
+      double Function(double f) width) {
+    if (alpha <= 0.01) return;
+    final left = <Offset>[], right = <Offset>[];
+    final edge = <Color>[], mid = <Color>[];
+    final n = pts.length;
+    for (var i = 0; i < n; i++) {
+      final f = i / (n - 1);
+      final d = pts[math.min(i + 1, n - 1)] - pts[math.max(i - 1, 0)];
+      final len = d.distance;
+      final side =
+          len < 0.001 ? Offset.zero : Offset(-d.dy, d.dx) / len * width(f);
+      final core = Color.lerp(color, Colors.white, 0.35 * (1 - f))!
+          .withValues(alpha: alpha);
+      for (final (list, at) in [(left, side), (right, -side)]) {
+        list
+          ..add(pts[i] + at)
+          ..add(pts[i]);
       }
-
-      // three spiral arms on a tilted disc
-      final rad = 18 + h1 * h1 * 165;
-      final a = (i % 3) * 2.094 +
-          rad * 0.028 +
-          h2 * 0.7 +
-          t * (1.3 + 60 / (rad + 30)) +
-          crush * 5;
-      final depth = math.sin(a);
-      var pos = c +
-          Offset(math.cos(a) * rad, depth * rad * 0.42 + (h3 - 0.5) * 14) *
-              (1 - crush);
-      final join = _ease(_span(t, leave, leave + 0.9));
-      final start = home.topLeft +
-          Offset((gx + 0.5) / _g * home.width, (gy + 0.5) / _g * home.height);
-      pos = Offset.lerp(start, pos, join)! +
-          Offset(0, -55 * math.sin(math.pi * join) * h2);
-      var scale = (0.2 + h3 * 0.12) * (1 + depth * 0.35 * join);
-      var alpha = 0.85;
-
-      final u = h2; // this grain's place along the ring
-      if (t > 3.5) {
-        final out = Curves.easeOutExpo.transform(_span(t, 3.5, 3.5 + 0.8));
-        final lit = u <= s.progress && t > _intro;
-        final head = lit ? 1 - _span(s.progress - u, 0, 0.06) : 0.0;
-        final wob = math.sin(t * 2 + i) * 1.5;
-        final ringAt = _polar(c, _ringR + (h1 - 0.5) * (12 + head * 16) + wob,
-            _a0 + _full * u + (1 - out) * 2.5);
-        final over = math.sin(math.pi * out) * 130 * h3;
-        pos = Offset.lerp(c, ringAt, out)! +
-            _polar(Offset.zero, over, _a0 + _full * u);
-        scale = lit ? 0.22 + head * 0.22 : 0.14;
-        alpha = lit ? 0.8 : 0.22;
-        red += (ar - red) * (lit ? 0.55 : 1);
-        green += (ag - green) * (lit ? 0.55 : 1);
-        blue += (ab - blue) * (lit ? 0.55 : 1);
-        red += (255 - red) * head;
-        green += (255 - green) * head;
-        blue += (255 - blue) * head;
-
-        // half of the grains leave the ring and write the tick
-        if (s.finished >= 0 && i.isEven) {
-          final k = _ease(_span(t - s.finished, u * 0.45, u * 0.45 + 0.55));
-          final tick = u < 0.36
-              ? Offset.lerp(const Offset(-30, 2), const Offset(-9, 22), u / 0.36)!
-              : Offset.lerp(const Offset(-9, 22), const Offset(31, -19),
-                  (u - 0.36) / 0.64)!;
-          pos = Offset.lerp(
-              pos, c + tick + Offset(h1 - 0.5, h3 - 0.5) * 6, k)!;
-          red += (255 - red) * k;
-          green += (255 - green) * k;
-          blue += (255 - blue) * k;
-          alpha += (0.45 - alpha) * k;
-        }
-      }
-      xf[i * 4] = scale;
-      xf[i * 4 + 2] = pos.dx - 16 * scale;
-      xf[i * 4 + 3] = pos.dy - 16 * scale;
-      src[i * 4 + 2] = 32;
-      src[i * 4 + 3] = 32;
-      col[i] = ((alpha * 255).round() << 24) |
-          (red.round() << 16) |
-          (green.round() << 8) |
-          blue.round();
+      edge.add(color.withValues(alpha: 0));
+      mid.add(core);
     }
-    canvas.drawRawAtlas(s.sprite, xf, src, col, BlendMode.modulate, null,
-        Paint()..blendMode = BlendMode.plus);
+    final colors = [
+      for (var i = 0; i < n; i++) ...[edge[i], mid[i]]
+    ];
+    final paint = Paint()..blendMode = BlendMode.screen;
+    for (final half in [left, right]) {
+      final v = ui.Vertices(ui.VertexMode.triangleStrip, half, colors: colors);
+      canvas.drawVertices(v, BlendMode.dst, paint);
+      v.dispose();
+    }
+  }
+
+  Color _tone(int i) {
+    final p = s.palette;
+    // the app colour leads, the artwork colours weave through it
+    return p.isEmpty || i % 3 == 0 ? s.accent : p[i % p.length];
+  }
+
+  /// Ribbons unravel from the cover, orbit, implode, then braid into the ring.
+  void _silk(Canvas canvas, double t) {
+    if (t < 0.9) return;
+    final c = s.center, home = s.home;
+    final crush = Curves.easeInCubic.transform(_span(t, 2.75, 3.5));
+    if (t < 3.5) {
+      for (var i = 0; i < _strands; i++) {
+        final h = _hash(i + 1, 0.6180339);
+        final leave = 0.9 + 1.2 * i / _strands;
+        if (t < leave) continue;
+        final rad = (55 + 105 * h) * (1 - crush);
+        final tilt = -0.5 + _hash(i + 1, 0.7548776);
+        final start = Offset(home.left + home.width * h,
+            home.top + home.height * _span(leave, 0.9, 2.3));
+        // every point of the tail is where the head was a moment ago
+        final pts = List.generate(40, (k) {
+          final then = math.max(leave, t - k * 0.016);
+          final a = i * 2.39996 + then * (2.6 + 1.8 * (1 - h)) + crush * 5;
+          final flat = Offset(math.cos(a) * rad, math.sin(a) * rad * 0.36);
+          final orbit = c +
+              Offset(
+                  flat.dx * math.cos(tilt) - flat.dy * math.sin(tilt),
+                  flat.dx * math.sin(tilt) + flat.dy * math.cos(tilt));
+          return Offset.lerp(start, orbit, _ease(_span(then, leave, leave + 1)))!;
+        });
+        _ribbon(canvas, pts, _tone(i), 0.8 * _span(t, leave, leave + 0.3),
+            (f) => (3 + 6 * h) * (1 - f));
+      }
+      return;
+    }
+
+    final out = Curves.easeOutExpo.transform(_span(t, 3.5, 4.3));
+    final r = _ringR * out;
+    final rect = Rect.fromCircle(center: c, radius: r);
+    final done = s.finished < 0 ? 0.0 : _ease(_span(t - s.finished, 0, 0.7));
+    Paint line(double w, Color color) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = w
+      ..color = color;
+
+    // glass track waiting to be filled
+    canvas.drawArc(rect, _a0, _full * out, false,
+        line(13, s.accent.withValues(alpha: 0.11)));
+    canvas.drawArc(rect, _a0, _full * out, false,
+        line(1, Colors.white.withValues(alpha: 0.14)));
+
+    // during the burst the whole circle is light, then it shows progress
+    final filled = t < _intro ? 1 - _ease(_span(t, 3.9, _intro)) : s.progress;
+    final sweep = _full * filled;
+    if (filled > 0.004) {
+      canvas.drawArc(
+          rect,
+          _a0,
+          sweep,
+          false,
+          line(12, s.accent.withValues(alpha: 0.55))
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10));
+      for (var k = 0; k < 6; k++) {
+        final pts = List.generate(120, (j) {
+          final a = _a0 + sweep * (1 - j / 119);
+          final wave = math.sin(a * (3 + k % 3) + t * (1.6 + k * 0.3) + k * 1.05);
+          return _polar(c, r + wave * (7.5 - 5.5 * done), a);
+        });
+        _ribbon(canvas, pts, _tone(k), 0.75,
+            (f) => (2.2 + k % 3) * math.min(1, math.min(f * 14, (1 - f) * 9)));
+      }
+    }
+
+    // a small bright pearl with a lens flare leads the way
+    if (s.finished < 0 && t > _intro && filled > 0.004) {
+      final at = _polar(c, r, _a0 + sweep);
+      canvas.drawCircle(
+          at,
+          18,
+          Paint()
+            ..shader = ui.Gradient.radial(at, 18, [
+              Colors.white,
+              s.accent.withValues(alpha: 0.55),
+              s.accent.withValues(alpha: 0)
+            ], const [
+              0.12,
+              0.4,
+              1
+            ]));
+      final glint = 17 + 4 * math.sin(t * 5);
+      for (final d in [Offset(glint, 0), Offset(0, glint)]) {
+        _ribbon(canvas, [at - d, at, at + d], Colors.white, 0.8,
+            (f) => f == 0.5 ? 1.2 : 0);
+      }
+    }
+
+    // the same silk signs the tick
+    if (s.finished >= 0) {
+      final path = Path()
+        ..moveTo(c.dx - 28, c.dy + 2)
+        ..lineTo(c.dx - 8, c.dy + 21)
+        ..lineTo(c.dx + 29, c.dy - 18);
+      final m = path.computeMetrics().first;
+      final grow = _ease(_span(t - s.finished, 0.15, 0.75));
+      if (grow > 0) {
+        final pts = List.generate(48,
+            (j) => m.getTangentForOffset(m.length * grow * j / 47)!.position);
+        double taper(double f) => math.min(1, math.min(f * 8, (1 - f) * 8));
+        _ribbon(canvas, pts, s.accent, 0.9, (f) => 13 * taper(f));
+        _ribbon(canvas, pts, Colors.white, 1, (f) => 6 * taper(f));
+      }
+    }
   }
 
   /// The collapsing star, its burst, and the wave when the export completes.
