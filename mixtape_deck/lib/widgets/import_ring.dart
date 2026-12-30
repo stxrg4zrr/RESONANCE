@@ -13,26 +13,22 @@ class ImportRing extends StatelessWidget {
     required this.progress,
     required this.done,
     required this.total,
-    this.onSkip,
+    required this.onSkip,
     this.name,
-    this.title,
-    this.subtitle,
   });
 
   final double progress; // 0..1
   final int done;
   final int total;
   final String? name;
-  final VoidCallback? onSkip;
-  final String? title;
-  final String? subtitle;
+  final VoidCallback onSkip;
 
   @override
   Widget build(BuildContext context) {
     final p = progress.clamp(0.0, 1.0).toDouble();
-    final heading = this.title ?? (name == null || name!.trim().isEmpty
+    final title = name == null || name!.trim().isEmpty
         ? 'Importing music files'
-        : 'Importing ${name!.trim()}');
+        : 'Importing ${name!.trim()}';
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 16, 24, 4),
       child: SizedBox(
@@ -66,7 +62,7 @@ class ImportRing extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            heading,
+            title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
@@ -79,14 +75,13 @@ class ImportRing extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            subtitle ?? '$done of $total ${total == 1 ? 'mixtape' : 'mixtapes'}',
+            '$done of $total ${total == 1 ? 'mixtape' : 'mixtapes'}',
             style: const TextStyle(
               fontFamily: kPoppins,
               fontSize: 13,
               color: kMuted,
             ),
           ),
-          if (onSkip != null)
           TextButton(onPressed: onSkip, child: const Text('Skip')),
         ],
       ),

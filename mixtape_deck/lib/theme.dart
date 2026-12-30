@@ -4,6 +4,9 @@ const kBlack = Color(0xFF000000);
 const kCard = Color(0xFF181818);
 const kChip = Color(0xFF1B1B1C);
 const kPill = Color(0xC22C2C2E);
+
+/// The grey tint of the bottom bar, its "+" button and the selection buttons.
+const kDeckPill = Color(0xD9262626);
 const kGreen = Color(0xFF00E676);
 const kMuted = Color(0xFF9A9A9A);
 const kRowMuted = Color(0xFFB1B1B1);

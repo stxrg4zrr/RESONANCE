@@ -9,6 +9,7 @@ import '../lyrics_downloader.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/fade_route.dart';
 
 /// Rename the album/artist/tracks and pick a custom cover from the gallery.
 /// Changes are saved inside the app's library (original files are not touched).
@@ -27,15 +28,14 @@ class _EditAlbumScreenState extends State<EditAlbumScreen> {
   late TextEditingController _artist;
   late Map<String, TextEditingController> _tracks;
   double _dx = 0;
-  bool _switching = false;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadFields();
   }
 
-  void _load() {
+  void _loadFields() {
     _title = TextEditingController(text: _album.title);
     _artist = TextEditingController(text: _album.artist);
     _tracks = {
@@ -54,21 +54,28 @@ class _EditAlbumScreenState extends State<EditAlbumScreen> {
     super.dispose();
   }
 
-  bool get _changed =>
-      _title.text != _album.title ||
-      _artist.text != _album.artist ||
-      _album.tracks.any((t) => _tracks[t.id]?.text != t.title);
+  /// True when a field was really edited (empty fields are never saved).
+  bool get _edited {
+    bool differs(TextEditingController? c, String old) {
+      final v = c?.text.trim() ?? '';
+      return v.isNotEmpty && v != old.trim();
+    }
 
-  Future<void> _write() => context.read<LibraryStore>().updateAlbum(
+    return differs(_title, _album.title) ||
+        differs(_artist, _album.artist) ||
+        _album.tracks.any((t) => differs(_tracks[t.id], t.title));
+  }
+
+  Future<void> _store() => context.read<LibraryStore>().updateAlbum(
         _album,
         title: _title.text,
         artist: _artist.text,
         trackTitles: {for (final e in _tracks.entries) e.key: e.value.text},
       );
 
-  /// Same gesture as the tape screen: left = next tape, right = previous.
-  /// Unsaved edits are saved before moving on, so nothing is lost.
-  Future<void> _onSwipeEnd(DragEndDetails d) async {
+  /// Swipe on the cover, same as the tape page: left = next tape, right =
+  /// previous one. Stops at the first and last tape. Edits are saved first.
+  void _onSwipeEnd(DragEndDetails d) {
     final v = d.primaryVelocity ?? 0;
     final int step;
     if (v < -300 || (v <= 0 && _dx < -60)) {
@@ -78,26 +85,28 @@ class _EditAlbumScreenState extends State<EditAlbumScreen> {
     } else {
       return;
     }
-    if (_switching) return;
-    // Pick the neighbor before saving: a new title can re-sort the list.
     final albums = context.read<LibraryStore>().albums;
     final i = albums.indexWhere((a) => a.id == _album.id);
     final next = i + step;
     if (i < 0 || next < 0 || next >= albums.length) return;
-    _switching = true;
-    if (_changed) await _write();
-    if (!mounted) return;
-    FocusScope.of(context).unfocus();
+    // Picked before saving: a rename can change the order of the list.
+    final target = albums[next];
+    if (_edited) {
+      _store();
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Changes saved')));
+    }
+    FocusManager.instance.primaryFocus?.unfocus();
     final old = _controllers;
     setState(() {
-      _album = albums[next];
-      _load();
+      _album = target;
+      _loadFields();
     });
+    // Only after the fields have let go of them.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final c in old) {
         c.dispose();
       }
-      _switching = false;
     });
   }
 
@@ -118,7 +127,7 @@ class _EditAlbumScreenState extends State<EditAlbumScreen> {
   }
 
   Future<void> _save() async {
-    await _write();
+    await _store();
     if (mounted) Navigator.of(context).pop();
   }
 
@@ -140,21 +149,25 @@ class _EditAlbumScreenState extends State<EditAlbumScreen> {
         ],
       ),
       body: ListView(
-        key: ValueKey<String>(_album.id),
         padding: const EdgeInsets.all(20),
         children: [
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (_) => _dx = 0,
-            onHorizontalDragUpdate: (d) => _dx += d.delta.dx,
-            onHorizontalDragEnd: _onSwipeEnd,
-            child: Center(
+          Center(
+            child: GestureDetector(
+              onHorizontalDragStart: (_) => _dx = 0,
+              onHorizontalDragUpdate: (d) => _dx += d.delta.dx,
+              onHorizontalDragEnd: _onSwipeEnd,
               child: SizedBox(
                 width: 200,
                 height: 200,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: CoverImage(path: _album.coverPath, cacheWidth: 600),
+                child: AnimatedSwitcher(
+                  duration: kFadeIn,
+                  child: ClipRRect(
+                    key: ValueKey<String>(_album.id),
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox.expand(
+                      child: CoverImage(path: _album.coverPath, cacheWidth: 600),
+                    ),
+                  ),
                 ),
               ),
             ),

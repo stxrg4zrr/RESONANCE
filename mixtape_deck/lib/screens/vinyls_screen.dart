@@ -5,7 +5,6 @@ import 'dart:math';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
-import '../widgets/dithered_gradient.dart';
 import '../widgets/rotate_icon.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -373,11 +372,17 @@ class _VinylsScreenState extends State<VinylsScreen>
             final theme = _theme ?? ArtColor.themeFrom([base, base, base]);
             final bottom = plain ?? theme[2];
             final ink = bottom.computeLuminance() > .4 ? Colors.black : Colors.white;
-            return Stack(fit: StackFit.expand, children: [
-                DitheredGradient(
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 600),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                   colors: plain != null ? [plain, plain, plain, plain] : theme,
                   stops: const [0, .36, .72, 1],
                 ),
+              ),
+              child: Stack(fit: StackFit.expand, children: [
                 LayoutBuilder(builder: (context, box) {
                 if (box.maxWidth > box.maxHeight && !_stack) {
                   if (teaching || _coach || _reveal != null) {
@@ -660,7 +665,8 @@ class _VinylsScreenState extends State<VinylsScreen>
                       }),
                     ),
                 ]);
-              })]);
+              })]),
+            );
           },
         ),
       ),

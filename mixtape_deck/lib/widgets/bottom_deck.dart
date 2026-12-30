@@ -32,7 +32,6 @@ Future<void> shuffleWholeLibrary(BuildContext context) async {
 ///  - [onDots]: a "..." button (used on playlist pages).
 // Tape Eater look: dark GREY, slightly see-through (the list shows faintly
 // behind it) for the pill and the square button next to it.
-const Color _kDeckPill = Color(0xD9262626);
 
 class BottomDeck extends StatefulWidget {
   const BottomDeck({
@@ -68,7 +67,7 @@ class _BottomDeckState extends State<BottomDeck> {
       height: 60,
       padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
       decoration: BoxDecoration(
-        color: _kDeckPill,
+        color: kDeckPill,
         borderRadius: BorderRadius.circular(20),
       ),
       child: Transform.translate(
@@ -189,7 +188,7 @@ class _BottomDeckState extends State<BottomDeck> {
             width: 60,
             height: 60,
             decoration: BoxDecoration(
-              color: _kDeckPill,
+              color: kDeckPill,
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Icon(Icons.add, size: 28),
@@ -211,7 +210,7 @@ class _BottomDeckState extends State<BottomDeck> {
           ),
           child: Container(
             decoration: BoxDecoration(
-              color: _kDeckPill,
+              color: kDeckPill,
               borderRadius: BorderRadius.circular(20),
             ),
             child: AnimatedBuilder(

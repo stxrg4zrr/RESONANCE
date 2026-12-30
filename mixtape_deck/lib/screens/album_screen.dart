@@ -5,9 +5,11 @@ import '../art_color.dart';
 import '../library_store.dart';
 import '../models.dart';
 import '../player_controller.dart';
+import '../song_export.dart';
 import '../theme.dart';
 import '../widgets/no_press_tint.dart';
 import '../widgets/cover_image.dart';
+import '../widgets/export_magic.dart';
 import '../widgets/menus.dart';
 import '../widgets/bottom_deck.dart';
 import '../widgets/dithered_fill.dart';
@@ -29,6 +31,7 @@ class AlbumScreen extends StatefulWidget {
 class _AlbumScreenState extends State<AlbumScreen> {
   late Album _album = widget.album;
   double _dx = 0;
+  BuildContext? _coverContext;
 
   /// Swipe on the cover: left = next tape, right = previous one, in the same
   /// order as the Tapes list. Stops at the first and last tape.
@@ -75,7 +78,10 @@ class _AlbumScreenState extends State<AlbumScreen> {
                 aspectRatio: 1,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: CoverImage(path: album.coverPath, cacheWidth: 1000),
+                  child: Builder(builder: (c) {
+                    _coverContext = c;
+                    return CoverImage(path: album.coverPath, cacheWidth: 1000);
+                  }),
                 ),
               ),
             ),
@@ -131,6 +137,15 @@ class _AlbumScreenState extends State<AlbumScreen> {
                       album.pinned ? Icons.push_pin : Icons.push_pin_outlined,
                       color: kOrange),
                   onPressed: () => store.togglePin(album),
+                ),
+                IconButton(
+                  tooltip: 'Export songs',
+                  icon: Icon(Icons.folder_zip_outlined, color: kOrange),
+                  onPressed: () => exportSongs(context, refs,
+                      name: '${album.title} - ${album.artist}',
+                      cover: coverProvider(album.coverPath),
+                      from: coverRect(_coverContext),
+                      flat: true),
                 ),
               ],
             ),

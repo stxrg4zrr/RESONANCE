@@ -28,3 +28,9 @@ class CoverImage extends StatelessWidget {
   Widget _fallback() =>
       Image.asset('assets/default_cover.jpg', fit: BoxFit.cover);
 }
+
+/// The same picture [CoverImage] shows, for code that paints it itself.
+ImageProvider coverProvider(String? path) =>
+    path != null && File(path).existsSync()
+        ? FileImage(File(path))
+        : const AssetImage('assets/default_cover.jpg') as ImageProvider;

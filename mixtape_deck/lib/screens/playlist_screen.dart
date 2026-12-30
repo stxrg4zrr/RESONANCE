@@ -6,12 +6,14 @@ import '../library_store.dart';
 import '../models.dart';
 import '../player_controller.dart';
 import '../playlist_files.dart';
+import '../song_export.dart';
 import '../theme.dart';
 import '../widgets/no_press_tint.dart';
 import '../widgets/add_tracks_sheet.dart';
 import '../widgets/bottom_deck.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/dithered_fill.dart';
+import '../widgets/export_magic.dart';
 import '../widgets/fade_route.dart';
 import '../widgets/menus.dart';
 import '../widgets/playlist_cover.dart';
@@ -33,6 +35,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
   // ---- selection mode (long-press a song) ----
   bool _selMode = false;
+  BuildContext? _coverContext;
   final Set<String> _sel = {};
 
   void _enterSel(String id) {
@@ -78,6 +81,15 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
     if (ids.isEmpty) return;
     await showAddToPlaylist(context, ids);
     if (mounted) _exitSel();
+  }
+
+  Future<void> _exportSelected(List<TrackRef> tracks) async {
+    final chosen = [for (final r in tracks) if (_sel.contains(r.track.id)) r];
+    final saved = await exportSongs(context, chosen,
+        name: widget.playlist.name,
+        cover: playlistCoverProvider(context, widget.playlist),
+        from: coverRect(_coverContext));
+    if (saved && mounted) _exitSel();
   }
 
   // Reads the length of every track once so the "M min" total is right.
@@ -295,14 +307,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
       deck: _selMode
           ? SelectionBar(
               onAddTo: () => _addSelectedTo(tracks),
-              onExport: () {
-                final chosen = [
-                  for (final r in tracks) if (_sel.contains(r.track.id)) r
-                ];
-                _exitSel();
-                exportSongs(context, chosen, playlist.name,
-                    art: playlist.coverPath);
-              },
+              onExport: () => _exportSelected(tracks),
               onDelete: playlist.isMostPlayed ? null : () => _deleteSelected(tracks),
             )
           : BottomDeck(onDots: _dotsMenu, showProgress: true),
@@ -368,7 +373,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                               ),
                             ),
                           )
-                        else if (!playlist.isMostPlayed && !playlist.isFavorites)
+                        else if (!playlist.isMostPlayed)
                           TextButton(
                             onPressed: () => showAddTracksSheet(context, playlist),
                             child: const Text(
@@ -396,8 +401,11 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                   aspectRatio: 1,
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(12),
-                                    child: PlaylistCover(
-                                        playlist: playlist, cacheWidth: 1000),
+                                    child: Builder(builder: (c) {
+                                      _coverContext = c;
+                                      return PlaylistCover(
+                                          playlist: playlist, cacheWidth: 1000);
+                                    }),
                                   ),
                                 ),
                               ),
@@ -426,7 +434,7 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                                                 ? 'Top 100'
                                                 : playlist.isFavorites
                                                     ? 'curated by you'
-                                                    : 'by Me',
+                                                    : 'created by you',
                                             style: const TextStyle(
                                               fontFamily: kPoppins,
                                               fontSize: 16,

@@ -64,3 +64,15 @@ class PlaylistCover extends StatelessWidget {
     );
   }
 }
+
+/// The same picture [PlaylistCover] shows, for code that paints it itself.
+ImageProvider playlistCoverProvider(BuildContext context, Playlist x) {
+  if (x.isFavorites) return const AssetImage('assets/favorites_cover.jpg');
+  var path = x.coverPath;
+  if (x.isMostPlayed && x.trackIds.isNotEmpty) {
+    path = context.read<LibraryStore>().ref(x.trackIds.first)?.album.coverPath;
+  }
+  return path != null && File(path).existsSync()
+      ? FileImage(File(path))
+      : const AssetImage('assets/playlist_default.jpg') as ImageProvider;
+}
